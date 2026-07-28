@@ -118,14 +118,27 @@ tools without touching the core.
 **Tauri v2** (Rust core + native WebView) · **SvelteKit + TypeScript** UI · **mise** & distro
 package managers as backends. Packaged as `.deb` + AppImage.
 
-## Building from source
+## Development & building from source
 
 Requires Rust, Node 20+, and the [Tauri Linux prerequisites](https://tauri.app/start/prerequisites/).
+
 ```bash
 npm install
-npm run tauri dev      # run in dev
-npm run tauri build    # build .deb + AppImage
+
+# Run the full desktop app in dev (native window, live backend, real tools)
+npm run tauri dev
+
+# Preview just the UI in a browser at http://localhost:1420
+# (design/UX preview only — no backend, so it shows sample data)
+npm run dev
+
+# Build the installers (.deb + AppImage)
+npm run tauri build
 ```
+
+> **Note:** Devkeg ships as a **native desktop app** — the UI is bundled inside the Tauri window,
+> not served over HTTP. The `http://localhost:1420` address is a **development-only** UI preview
+> (Vite dev server); it is not part of the installed application.
 
 ## Contributing
 
