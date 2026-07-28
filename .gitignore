@@ -1,0 +1,25 @@
+# Local-only metadata (never pushed)
+DETAILS.md
+
+# Internal docs — not part of the public repo
+docs/
+
+# Build artifacts (all regenerable — never upload/commit these)
+/target
+/dist
+/src-tauri/target
+/src-tauri/gen
+node_modules/
+ui/node_modules/
+ui/build/
+ui/.svelte-kit/
+
+# Env / secrets
+.env
+.env.*
+
+# OS/editor
+.DS_Store
+*.swp
+.idea/
+.vscode/
