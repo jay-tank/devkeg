@@ -1,0 +1,5 @@
+name = "terraform"
+category = "iac"
+detect_cmd = "terraform"
+detect_args = ["version"]
+backend = "mise"

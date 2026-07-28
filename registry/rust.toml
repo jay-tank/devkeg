@@ -1,0 +1,5 @@
+name = "rust"
+category = "language"
+detect_cmd = "rustc"
+detect_args = ["--version"]
+backend = "mise"

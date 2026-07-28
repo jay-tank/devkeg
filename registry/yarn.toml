@@ -1,0 +1,5 @@
+name = "yarn"
+category = "package-manager"
+detect_cmd = "yarn"
+detect_args = ["--version"]
+backend = "mise"

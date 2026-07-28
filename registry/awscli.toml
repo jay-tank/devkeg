@@ -1,0 +1,5 @@
+name = "awscli"
+category = "cloud"
+detect_cmd = "aws"
+detect_args = ["--version"]
+backend = "mise"

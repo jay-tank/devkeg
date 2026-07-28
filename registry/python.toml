@@ -1,0 +1,5 @@
+name = "python"
+category = "language"
+detect_cmd = "python3"
+detect_args = ["--version"]
+backend = "mise"

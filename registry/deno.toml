@@ -1,0 +1,5 @@
+name = "deno"
+category = "language"
+detect_cmd = "deno"
+detect_args = ["--version"]
+backend = "mise"

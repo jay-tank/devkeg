@@ -1,0 +1,5 @@
+name = "docker"
+category = "container"
+detect_cmd = "docker"
+detect_args = ["--version"]
+backend = "distro"

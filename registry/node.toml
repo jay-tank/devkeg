@@ -1,0 +1,5 @@
+name = "node"
+category = "language"
+detect_cmd = "node"
+detect_args = ["--version"]
+backend = "mise"

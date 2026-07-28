@@ -1,0 +1,5 @@
+name = "git"
+category = "base"
+detect_cmd = "git"
+detect_args = ["--version"]
+backend = "distro"

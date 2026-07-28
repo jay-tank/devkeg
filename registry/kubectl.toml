@@ -1,0 +1,5 @@
+name = "kubectl"
+category = "container"
+detect_cmd = "kubectl"
+detect_args = ["version", "--client"]
+backend = "distro"

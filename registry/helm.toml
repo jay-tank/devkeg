@@ -1,0 +1,5 @@
+name = "helm"
+category = "container"
+detect_cmd = "helm"
+detect_args = ["version"]
+backend = "distro"

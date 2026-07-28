@@ -1,0 +1,5 @@
+name = "make"
+category = "base"
+detect_cmd = "make"
+detect_args = ["--version"]
+backend = "distro"

@@ -1,0 +1,5 @@
+name = "curl"
+category = "base"
+detect_cmd = "curl"
+detect_args = ["--version"]
+backend = "distro"

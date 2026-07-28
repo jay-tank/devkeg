@@ -1,0 +1,5 @@
+name = "pnpm"
+category = "package-manager"
+detect_cmd = "pnpm"
+detect_args = ["--version"]
+backend = "mise"

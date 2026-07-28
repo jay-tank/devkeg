@@ -1,0 +1,5 @@
+name = "go"
+category = "language"
+detect_cmd = "go"
+detect_args = ["version"]
+backend = "mise"

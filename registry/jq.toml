@@ -1,0 +1,5 @@
+name = "jq"
+category = "base"
+detect_cmd = "jq"
+detect_args = ["--version"]
+backend = "distro"
