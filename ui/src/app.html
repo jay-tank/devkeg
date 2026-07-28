@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <link rel="icon" href="%sveltekit.assets%/favicon.png" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Devkeg — Package Admin</title>
+    <script>
+      // Set the theme before first paint to avoid a flash of the wrong theme (FOUC).
+      (function () {
+        try {
+          var saved = localStorage.getItem("devkeg-theme");
+          var mode = saved === "light" || saved === "dark" || saved === "system" ? saved : "system";
+          var dark = mode === "dark"
+            || (mode === "system"
+              && window.matchMedia
+              && window.matchMedia("(prefers-color-scheme: dark)").matches);
+          document.documentElement.dataset.theme = dark ? "dark" : "light";
+        } catch (e) {}
+      })();
+    </script>
+    %sveltekit.head%
+  </head>
+  <body data-sveltekit-preload-data="hover">
+    <div style="display: contents">%sveltekit.body%</div>
+  </body>
+</html>
