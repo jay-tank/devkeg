@@ -9,9 +9,6 @@ jobs:
     # Build on the OLDEST supported distro so the glibc the binary links against
     # is available on newer ones too (24.04 builds fail to run on 22.04).
     runs-on: ubuntu-22.04
-    defaults:
-      run:
-        working-directory: devkeg
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - name: Install Tauri system deps
@@ -32,6 +29,6 @@ jobs:
         uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2
         with:
           files: |
-            devkeg/src-tauri/target/release/bundle/deb/*.deb
-            devkeg/src-tauri/target/release/bundle/appimage/*.AppImage
+            src-tauri/target/release/bundle/deb/*.deb
+            src-tauri/target/release/bundle/appimage/*.AppImage
           generate_release_notes: true

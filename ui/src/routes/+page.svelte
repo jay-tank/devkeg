@@ -7,9 +7,74 @@
   import EmptyState from "$lib/components/EmptyState.svelte";
   import { goto } from "$app/navigation";
   import { computeStats, PACKAGES, UPDATE_META, MANAGER_META, fmtDate, relTime, type Manager } from "$lib/demo-data";
-  import { inTauri, loadRows, checkUpdate, applyUpdate, realStats, type PkgView } from "$lib/api";
+  import { inTauri, loadRows, checkUpdate, applyUpdate, realStats, exportEnv, importEnv, type PkgView, type OperationResult } from "$lib/api";
 
   const demo = !inTauri();
+
+  // ============ Export / Import environment manifest ============
+  type EnvMode = null | "export" | "import";
+  let envMode = $state<EnvMode>(null);
+  let exportText = $state("");
+  let importText = $state("");
+  let importResults = $state<OperationResult[]>([]);
+  let envBusy = $state(false);
+  let copied = $state(false);
+  let dialogEl = $state<HTMLDivElement | null>(null);
+
+  async function openExport() {
+    envMode = "export";
+    envBusy = true;
+    copied = false;
+    exportText = "";
+    try { exportText = await exportEnv(); }
+    catch (e) { exportText = `# export failed: ${String(e)}`; }
+    envBusy = false;
+    focusDialog();
+  }
+
+  function openImport() {
+    envMode = "import";
+    importText = "";
+    importResults = [];
+    focusDialog();
+  }
+
+  function closeEnv() { envMode = null; envBusy = false; }
+
+  function focusDialog() {
+    setTimeout(() => dialogEl?.querySelector<HTMLElement>("textarea, button")?.focus(), 0);
+  }
+
+  async function copyManifest() {
+    try { await navigator.clipboard.writeText(exportText); copied = true; setTimeout(() => (copied = false), 1600); }
+    catch { /* clipboard unavailable */ }
+  }
+
+  function downloadManifest() {
+    const blob = new Blob([exportText], { type: "text/plain" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url; a.download = "devkeg-env.toml";
+    a.click();
+    URL.revokeObjectURL(url);
+  }
+
+  async function runImport() {
+    const label = demo ? "This is a PREVIEW — no software will be installed. Continue?"
+                       : "This will INSTALL the tools listed in the manifest. Continue?";
+    if (!confirm(label)) return;
+    envBusy = true;
+    try {
+      importResults = await importEnv(importText);
+    } catch (e) {
+      importResults = [{ status: "failed", tool: "(manifest)", error: String(e), log: String(e) }];
+    }
+    envBusy = false;
+  }
+
+  function onEnvKeydown(e: KeyboardEvent) {
+    if (e.key === "Escape") { e.stopPropagation(); closeEnv(); }
+  }
 
   // ---- demo (browser preview) stats — unchanged rich dataset ----
   const stats = computeStats();
@@ -76,6 +141,8 @@
 </script>
 
 <PageHeader title="Dashboard" subtitle="Health and update status across every package manager on this machine.">
+  <button class="btn" onclick={openExport}><Icon name="download" size={15} /> Export</button>
+  <button class="btn" onclick={openImport}><Icon name="package" size={15} /> Import</button>
   <button class="btn" onclick={rescan}><Icon name="refresh" size={15} /> Rescan</button>
   {#if demo}
     <button class="btn btn-primary" onclick={() => goto("/packages")}><Icon name="zap" size={15} /> Update all</button>
@@ -250,6 +317,69 @@
   </section>
 {/if}
 
+{#if envMode}
+  <div
+    class="env-overlay"
+    role="button"
+    tabindex="-1"
+    aria-label="Close"
+    onclick={closeEnv}
+    onkeydown={onEnvKeydown}
+  >
+    <div
+      class="env-modal card"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="env-title"
+      tabindex="-1"
+      bind:this={dialogEl}
+      onclick={(e) => e.stopPropagation()}
+      onkeydown={onEnvKeydown}
+    >
+      <div class="env-head">
+        <div>
+          <h2 id="env-title">{envMode === "export" ? "Export environment" : "Import environment"}</h2>
+          <p>
+            {#if envMode === "export"}A portable TOML manifest of your installed tools.
+            {:else}Paste a manifest to reinstall its tools.{/if}
+          </p>
+        </div>
+        <button class="btn btn-ghost" onclick={closeEnv} aria-label="Close"><Icon name="x" size={16} /></button>
+      </div>
+
+      {#if demo}
+        <p class="env-note"><Icon name="alertTriangle" size={13} /> Web preview — this is demo data and performs no real installs.</p>
+      {/if}
+
+      {#if envMode === "export"}
+        <textarea class="env-ta mono" readonly value={envBusy ? "Loading…" : exportText} spellcheck="false"></textarea>
+        <div class="env-actions">
+          <button class="btn" onclick={copyManifest} disabled={envBusy}><Icon name="checkCircle" size={14} /> {copied ? "Copied!" : "Copy"}</button>
+          <button class="btn btn-primary" onclick={downloadManifest} disabled={envBusy}><Icon name="download" size={14} /> Download devkeg-env.toml</button>
+        </div>
+      {:else}
+        <textarea class="env-ta mono" bind:value={importText} placeholder={"[[tools]]\nname = \"node\"\nversion = \"22.3.0\""} spellcheck="false"></textarea>
+        <div class="env-actions">
+          <button class="btn btn-primary" onclick={runImport} disabled={envBusy || importText.trim().length === 0}>
+            <Icon name="zap" size={14} /> {envBusy ? "Running…" : "Run import"}
+          </button>
+        </div>
+        {#if importResults.length > 0}
+          <div class="env-results">
+            {#each importResults as r}
+              <div class="env-res-row">
+                <span class="badge {r.status === 'ok' ? 'badge-info' : 'badge-danger'}">{r.status}</span>
+                <span class="an">{r.tool}</span>
+                <span class="av mono">{r.status === "ok" && r.version ? r.version : r.log}</span>
+              </div>
+            {/each}
+          </div>
+        {/if}
+      {/if}
+    </div>
+  </div>
+{/if}
+
 <style>
   .stat-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: var(--sp-4); }
   .meta-card { justify-content: center; gap: var(--sp-4); animation: fadeUp 0.5s var(--ease) both; }
@@ -301,4 +431,16 @@
   .att-row :global(.chev) { color: var(--text-muted); }
 
   .disclaimer { display: flex; align-items: center; gap: 6px; margin-top: var(--sp-6); font-size: var(--fs-sm); color: var(--text-muted); }
+
+  /* ---- Export / Import modal ---- */
+  .env-overlay { position: fixed; inset: 0; background: color-mix(in srgb, #000 55%, transparent); display: grid; place-items: center; padding: var(--sp-6); z-index: 100; animation: fadeUp 0.18s var(--ease) both; }
+  .env-modal { width: min(680px, 100%); max-height: 88vh; overflow-y: auto; padding: var(--sp-5) var(--sp-6); display: flex; flex-direction: column; gap: var(--sp-4); }
+  .env-head { display: flex; justify-content: space-between; align-items: flex-start; gap: var(--sp-3); }
+  .env-head h2 { font-size: var(--fs-lg); }
+  .env-head p { color: var(--text-secondary); font-size: var(--fs-md); margin: 4px 0 0; }
+  .env-note { display: flex; align-items: center; gap: 6px; font-size: var(--fs-sm); color: var(--text-muted); background: var(--surface-2); padding: var(--sp-2) var(--sp-3); border-radius: var(--r-sm); }
+  .env-ta { width: 100%; min-height: 240px; resize: vertical; background: var(--surface-2); color: var(--text); border: 1px solid var(--border); border-radius: var(--r-sm); padding: var(--sp-3); font-size: var(--fs-sm); line-height: 1.5; }
+  .env-actions { display: flex; gap: var(--sp-3); justify-content: flex-end; flex-wrap: wrap; }
+  .env-results { display: flex; flex-direction: column; border-top: 1px solid var(--border); }
+  .env-res-row { display: flex; align-items: center; gap: var(--sp-3); padding: var(--sp-2) 0; border-bottom: 1px solid var(--border); }
 </style>
