@@ -5,10 +5,7 @@ on:
   pull_request:
 jobs:
   build-test:
-    runs-on: ubuntu-24.04
-    defaults:
-      run:
-        working-directory: devkeg
+    runs-on: ubuntu-22.04
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - name: Install Tauri system deps
@@ -23,7 +20,7 @@ jobs:
       - name: Install frontend deps
         run: npm install
       - name: Rust unit tests
-        working-directory: devkeg/src-tauri
+        working-directory: src-tauri
         run: cargo test
       - name: Frontend build
         run: npm run build

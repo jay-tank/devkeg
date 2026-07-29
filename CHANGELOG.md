@@ -20,6 +20,15 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Versioning: [SemVer](ht
 - 59 backend tests, frontend svelte-check 0/0.
 
 ## [Unreleased]
+### Added
+- **Export / Import Environment** — capture your installed toolchain as a portable TOML manifest
+  (`export_env`) and replay it on another machine (`import_env`, reusing the verified install path).
+  UI: Export (view/copy/download `devkeg-env.toml`) + Import (paste manifest → run installs) modals.
+  65 backend tests (+6), svelte-check 0/0.
+### Fixed
+- **CI/release workflows** pointed at a non-existent `devkeg/` subdirectory (the repo root *is* the app),
+  so every Action failed. Made both workflows repo-root-relative; CI now runs on ubuntu-22.04.
+
 ### Changed
 - Named the product **Devkeg** (2026-07-15), replacing the working title "DevForge" (crowded/unclaimable). Namespace verified clear across domains + GitHub/npm/PyPI.
 

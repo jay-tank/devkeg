@@ -186,6 +186,40 @@ export const previewEnv = (name: string) =>
     : Promise.resolve<EnvDiff>({ tool: name, changes: ["(web preview — no environment change performed)"], user_space: true });
 
 // ------------------------------------------------------------
+// Export / Import environment manifest.
+//   • Tauri: real invoke() — export reads installed tools, import installs them.
+//   • Browser: labeled demo only. exportEnv builds a small TOML from DEMO_TOOLS;
+//     importEnv returns a demo OperationResult[] and performs NO real installs.
+// ------------------------------------------------------------
+function demoManifestToml(): string {
+  const lines = DEMO_TOOLS.filter((t) => t.detect === "installed").map((t) => {
+    const ver = t.installed ? `version = "${t.installed}"` : "# version unknown";
+    return `[[tools]]\nname = "${t.name}"\n${ver}\n`;
+  });
+  return `# devkeg-env.toml (web preview — demo data)\n${lines.join("\n")}`;
+}
+
+export function exportEnv(): Promise<string> {
+  if (!inTauri()) return Promise.resolve(demoManifestToml());
+  return invoke<string>("export_env");
+}
+
+export function importEnv(manifest: string): Promise<OperationResult[]> {
+  if (!inTauri()) {
+    // Parse tool names best-effort from the pasted TOML; no real installs.
+    const names = [...manifest.matchAll(/name\s*=\s*"([^"]+)"/g)].map((m) => m[1]);
+    const results: OperationResult[] = names.map((name) => ({
+      status: "ok" as const,
+      tool: name,
+      version: "preview",
+      log: "(web preview — no real install performed)",
+    }));
+    return Promise.resolve(results);
+  }
+  return invoke<OperationResult[]>("import_env", { manifest });
+}
+
+// ------------------------------------------------------------
 // Real stat helpers (Tauri mode). No fabricated numbers.
 // ------------------------------------------------------------
 export interface RealStats {

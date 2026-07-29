@@ -4,6 +4,9 @@ DETAILS.md
 # Internal docs — not part of the public repo
 docs/
 
+# Blog/article working folders — local-only, never pushed (naming: article-<publisher>)
+article-*/
+
 # Build artifacts (all regenerable — never upload/commit these)
 /target
 /dist

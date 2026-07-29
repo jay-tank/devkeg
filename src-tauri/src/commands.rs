@@ -179,6 +179,65 @@ pub fn preview_env(app: tauri::AppHandle, name: String) -> Result<EnvDiff, Strin
     Ok(preview_env_changes(&find_def(&app, &name)?))
 }
 
+use crate::envmanifest::{build_export, from_toml, to_toml, EnvManifest};
+use crate::model::Version;
+
+/// Pure, testable batch-install core. For each tool in the manifest, find its
+/// `ToolDef` in `defs`; unknown names become a `Failed` result (the batch is
+/// NOT aborted); known tools are installed via the SAME `run_action` +
+/// `select_adapter` path that `install_tool` uses.
+pub fn import_env_core(
+    runner: &dyn CommandRunner,
+    mise: &dyn BackendAdapter,
+    distro: &dyn BackendAdapter,
+    defs: &[ToolDef],
+    manifest: &EnvManifest,
+) -> Vec<OperationResult> {
+    manifest
+        .tools
+        .iter()
+        .map(|mt| {
+            let def = match defs.iter().find(|d| d.name == mt.name) {
+                Some(d) => d,
+                None => {
+                    let reason = format!("unknown tool '{}'", mt.name);
+                    return OperationResult::Failed {
+                        tool: mt.name.clone(),
+                        error: DevkegError::Unsupported { reason: reason.clone() },
+                        log: reason,
+                    };
+                }
+            };
+            let adapter = match select_adapter(def, mise, distro) {
+                Ok(a) => a,
+                Err(e) => {
+                    return OperationResult::Failed { tool: def.name.clone(), error: e, log: "no adapter".into() }
+                }
+            };
+            let version = mt.version.clone().map(Version);
+            run_action(Action::Install, def, adapter, runner, version.as_ref())
+        })
+        .collect()
+}
+
+#[tauri::command]
+pub fn export_env(app: tauri::AppHandle) -> Result<String, String> {
+    let defs = load_registry(&registry_dir(&app)?)?;
+    let infos = list_tool_infos_core(&RealRunner, &defs);
+    let manifest = build_export(&infos);
+    to_toml(&manifest).map_err(|e| format!("{e:?}"))
+}
+
+#[tauri::command]
+pub fn import_env(app: tauri::AppHandle, manifest: String) -> Result<Vec<OperationResult>, String> {
+    let parsed = from_toml(&manifest).map_err(|e| format!("{e:?}"))?;
+    let defs = load_registry(&registry_dir(&app)?)?;
+    let runner = RealRunner;
+    let mise = MiseAdapter { runner: &runner };
+    let distro = DistroAdapter { runner: &runner, pm: pm_for_family(&probe_os().family), is_root: is_root() };
+    Ok(import_env_core(&runner, &mise, &distro, &defs, &parsed))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -321,6 +380,63 @@ mod tests {
         let info = check_update_core(&m, &FakeMise("3.12.4"), &py_def());
         assert_eq!(info.installed, None);
         assert_eq!(info.status, "not_installed");
+    }
+
+    // A backend adapter double whose install always succeeds and that verifies
+    // the tool as present afterward (so run_action returns Ok).
+    struct OkAdapter(&'static str);
+    impl crate::adapter::BackendAdapter for OkAdapter {
+        fn name(&self) -> &'static str { self.0 }
+        fn is_available(&self) -> bool { true }
+        fn latest(&self, _: &ToolDef) -> Result<crate::model::Version, DevkegError> { Ok(crate::model::Version("1".into())) }
+        fn install(&self, _: &ToolDef, _: Option<&crate::model::Version>) -> Result<crate::model::Outcome, DevkegError> { Ok(crate::model::Outcome { code: 0, stdout: "installed".into(), stderr: String::new() }) }
+        fn update(&self, _: &ToolDef) -> Result<crate::model::Outcome, DevkegError> { unimplemented!() }
+        fn uninstall(&self, _: &ToolDef) -> Result<crate::model::Outcome, DevkegError> { unimplemented!() }
+        fn verify(&self, def: &ToolDef, _r: &dyn CommandRunner) -> Option<crate::model::Version> {
+            Some(crate::model::Version(format!("v-{}", def.name)))
+        }
+    }
+
+    #[test]
+    fn import_env_core_two_tools_two_results() {
+        use crate::envmanifest::{EnvManifest, ManifestTool};
+        let defs = vec![py_def(), git_def()];
+        let m = EnvManifest {
+            tools: vec![
+                ManifestTool { name: "python".into(), version: Some("3.12.4".into()) },
+                ManifestTool { name: "git".into(), version: None },
+            ],
+        };
+        let runner = MockRunner { responses: HashMap::new(), missing: vec![] };
+        let mise = OkAdapter("mise");
+        let distro = OkAdapter("distro");
+        let results = import_env_core(&runner, &mise, &distro, &defs, &m);
+        assert_eq!(results.len(), 2);
+        assert!(results.iter().all(|r| matches!(r, OperationResult::Ok { .. })));
+    }
+
+    #[test]
+    fn import_env_core_unknown_tool_is_failed_not_aborted() {
+        use crate::envmanifest::{EnvManifest, ManifestTool};
+        let defs = vec![py_def()];
+        let m = EnvManifest {
+            tools: vec![
+                ManifestTool { name: "nope".into(), version: None },
+                ManifestTool { name: "python".into(), version: None },
+            ],
+        };
+        let runner = MockRunner { responses: HashMap::new(), missing: vec![] };
+        let mise = OkAdapter("mise");
+        let distro = OkAdapter("distro");
+        let results = import_env_core(&runner, &mise, &distro, &defs, &m);
+        assert_eq!(results.len(), 2);
+        assert!(matches!(results[0], OperationResult::Failed { .. }), "unknown tool → Failed");
+        assert!(matches!(results[1], OperationResult::Ok { .. }), "known tool still installed after unknown");
+    }
+
+    #[test]
+    fn import_env_malformed_manifest_errs() {
+        assert!(crate::envmanifest::from_toml("this is = not [valid").is_err());
     }
 
     #[test]
