@@ -1,6 +1,6 @@
 [package]
 name = "devkeg"
-version = "0.1.0"
+version = "0.3.0"
 description = "The control center for your dev machine."
 authors = ["Jay Tank"]
 license = "MIT"
