@@ -220,6 +220,65 @@ export function importEnv(manifest: string): Promise<OperationResult[]> {
 }
 
 // ------------------------------------------------------------
+// Environment Profiles — curated tool bundles.
+//   • Tauri: real invoke() — list reads profiles.toml, install installs the
+//     profile's tools through the verified batch path.
+//   • Browser: labeled demo only. Returns the 5 profiles + demo
+//     OperationResults; NO real installs.
+// ------------------------------------------------------------
+export interface Profile {
+  name: string;
+  tools: string[];
+}
+
+const DEMO_PROFILES: Profile[] = [
+  { name: "Frontend", tools: ["node", "pnpm", "yarn", "bun", "deno"] },
+  { name: "Backend", tools: ["python", "go", "rust", "docker", "curl"] },
+  { name: "DevOps", tools: ["docker", "kubectl", "helm", "terraform", "awscli"] },
+  { name: "AI/ML", tools: ["python", "rust", "docker", "jq"] },
+  { name: "Data", tools: ["python", "jq", "make", "curl"] },
+];
+
+export function listProfiles(): Promise<Profile[]> {
+  if (!inTauri()) return Promise.resolve(structuredClone(DEMO_PROFILES));
+  return invoke<Profile[]>("list_profiles");
+}
+
+export function installProfile(name: string): Promise<OperationResult[]> {
+  if (!inTauri()) {
+    const profile = DEMO_PROFILES.find((p) => p.name === name);
+    const results: OperationResult[] = (profile?.tools ?? []).map((tool) => ({
+      status: "ok" as const,
+      tool,
+      version: "preview",
+      log: "(web preview — no real install performed)",
+    }));
+    return Promise.resolve(results);
+  }
+  return invoke<OperationResult[]>("install_profile", { name });
+}
+
+// ------------------------------------------------------------
+// Bulk Actions — run install/update/uninstall across many tools at once.
+//   • Tauri: real invoke() through the verified run_action path.
+//   • Browser: labeled demo only; NO real changes.
+// ------------------------------------------------------------
+export type BulkAction = "install" | "update" | "uninstall";
+
+export function bulkAction(names: string[], action: BulkAction): Promise<OperationResult[]> {
+  if (!inTauri()) {
+    const results: OperationResult[] = names.map((tool) => ({
+      status: "ok" as const,
+      tool,
+      version: action === "uninstall" ? null : "preview",
+      log: `(web preview — no real ${action} performed)`,
+    }));
+    return Promise.resolve(results);
+  }
+  return invoke<OperationResult[]>("bulk_action", { names, action });
+}
+
+// ------------------------------------------------------------
 // Real stat helpers (Tauri mode). No fabricated numbers.
 // ------------------------------------------------------------
 export interface RealStats {

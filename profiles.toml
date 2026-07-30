@@ -1,0 +1,19 @@
+[[profile]]
+name = "Frontend"
+tools = ["node", "pnpm", "yarn", "bun", "deno"]
+
+[[profile]]
+name = "Backend"
+tools = ["python", "go", "rust", "docker", "curl"]
+
+[[profile]]
+name = "DevOps"
+tools = ["docker", "kubectl", "helm", "terraform", "awscli"]
+
+[[profile]]
+name = "AI/ML"
+tools = ["python", "rust", "docker", "jq"]
+
+[[profile]]
+name = "Data"
+tools = ["python", "jq", "make", "curl"]

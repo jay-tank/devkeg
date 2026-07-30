@@ -12,6 +12,7 @@
   const nav = [
     { href: "/", label: "Dashboard", icon: "dashboard" },
     { href: "/packages", label: "Packages", icon: "package" },
+    { href: "/profiles", label: "Profiles", icon: "layers" },
     { href: "/dependencies", label: "Dependencies", icon: "dependencies" },
     { href: "/security", label: "Security", icon: "security" },
     { href: "/reports", label: "Reports", icon: "reports" },

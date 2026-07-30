@@ -25,7 +25,8 @@
     "active": true,
     "targets": ["deb", "appimage"],
     "resources": {
-      "../registry/*.toml": "registry/"
+      "../registry/*.toml": "registry/",
+      "../profiles.toml": "profiles.toml"
     },
     "category": "DeveloperTool",
     "shortDescription": "The control center for your dev machine.",
