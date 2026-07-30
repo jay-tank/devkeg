@@ -10,6 +10,7 @@ mod distro;
 mod operations;
 mod envsafe;
 mod envmanifest;
+mod profiles;
 
 // Learn more about Tauri commands at https://tauri.app/develop/calling-rust/
 #[tauri::command]
@@ -31,7 +32,10 @@ pub fn run() {
             crate::commands::refresh_tool,
             crate::commands::preview_env,
             crate::commands::export_env,
-            crate::commands::import_env
+            crate::commands::import_env,
+            crate::commands::list_profiles,
+            crate::commands::install_profile,
+            crate::commands::bulk_action
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

@@ -238,6 +238,118 @@ pub fn import_env(app: tauri::AppHandle, manifest: String) -> Result<Vec<Operati
     Ok(import_env_core(&runner, &mise, &distro, &defs, &parsed))
 }
 
+// ============================================================
+// Environment Profiles
+// ============================================================
+use crate::profiles::{install_profile_core, load_profiles, Profile};
+
+/// Resolve the profiles directory (holding `profiles.toml`) at RUNTIME, using
+/// the SAME resource-dir mechanism as the registry, with a debug-only fallback
+/// to the repo root for `cargo test` / dev.
+fn profiles_dir(app: &tauri::AppHandle) -> Result<std::path::PathBuf, String> {
+    match app.path().resource_dir() {
+        Ok(dir) => {
+            if dir.join("profiles.toml").is_file() {
+                return Ok(dir);
+            }
+            #[cfg(debug_assertions)]
+            {
+                let dev = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
+                if dev.join("profiles.toml").is_file() {
+                    return Ok(dev);
+                }
+            }
+            Err(format!("profiles.toml not found in resource dir '{}'", dir.display()))
+        }
+        Err(e) => {
+            #[cfg(debug_assertions)]
+            {
+                let dev = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
+                if dev.join("profiles.toml").is_file() {
+                    return Ok(dev);
+                }
+            }
+            Err(format!("could not resolve resource dir: {e}"))
+        }
+    }
+}
+
+#[tauri::command]
+pub fn list_profiles(app: tauri::AppHandle) -> Result<Vec<Profile>, String> {
+    load_profiles(&profiles_dir(&app)?).map_err(|e| format!("{e:?}"))
+}
+
+#[tauri::command]
+pub fn install_profile(app: tauri::AppHandle, name: String) -> Result<Vec<OperationResult>, String> {
+    let defs = load_registry(&registry_dir(&app)?)?;
+    let profiles = load_profiles(&profiles_dir(&app)?).map_err(|e| format!("{e:?}"))?;
+    let runner = RealRunner;
+    let mise = MiseAdapter { runner: &runner };
+    let distro = DistroAdapter { runner: &runner, pm: pm_for_family(&probe_os().family), is_root: is_root() };
+    install_profile_core(&runner, &mise, &distro, &defs, &profiles, &name).map_err(|e| format!("{e:?}"))
+}
+
+// ============================================================
+// Bulk Actions
+// ============================================================
+
+/// Map a UI action string to an `Action`. Unknown → `Err`.
+pub fn action_from_str(action: &str) -> Result<Action, DevkegError> {
+    match action {
+        "install" => Ok(Action::Install),
+        "update" => Ok(Action::Update),
+        "uninstall" => Ok(Action::Uninstall),
+        other => Err(DevkegError::Unsupported { reason: format!("unknown action '{other}'") }),
+    }
+}
+
+/// Pure, testable core for a bulk action across many tool names. Unknown action
+/// → `Err`. Each name is resolved to its `ToolDef` + adapter and run through the
+/// SAME `run_action` path as `install_tool`/`update_tool`/`uninstall_tool`; an
+/// unknown tool name becomes a `Failed` result WITHOUT aborting the batch.
+pub fn bulk_action_core(
+    runner: &dyn CommandRunner,
+    mise: &dyn BackendAdapter,
+    distro: &dyn BackendAdapter,
+    defs: &[ToolDef],
+    names: &[String],
+    action: &str,
+) -> Result<Vec<OperationResult>, DevkegError> {
+    let act = action_from_str(action)?;
+    Ok(names
+        .iter()
+        .map(|name| {
+            let def = match defs.iter().find(|d| &d.name == name) {
+                Some(d) => d,
+                None => {
+                    let reason = format!("unknown tool '{name}'");
+                    return OperationResult::Failed {
+                        tool: name.clone(),
+                        error: DevkegError::Unsupported { reason: reason.clone() },
+                        log: reason,
+                    };
+                }
+            };
+            let adapter = match select_adapter(def, mise, distro) {
+                Ok(a) => a,
+                Err(e) => {
+                    return OperationResult::Failed { tool: def.name.clone(), error: e, log: "no adapter".into() }
+                }
+            };
+            run_action(act, def, adapter, runner, None)
+        })
+        .collect())
+}
+
+#[tauri::command]
+pub fn bulk_action(app: tauri::AppHandle, names: Vec<String>, action: String) -> Result<Vec<OperationResult>, String> {
+    let defs = load_registry(&registry_dir(&app)?)?;
+    let runner = RealRunner;
+    let mise = MiseAdapter { runner: &runner };
+    let distro = DistroAdapter { runner: &runner, pm: pm_for_family(&probe_os().family), is_root: is_root() };
+    bulk_action_core(&runner, &mise, &distro, &defs, &names, &action).map_err(|e| format!("{e:?}"))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -449,5 +561,50 @@ mod tests {
         assert_eq!(info.installed.as_deref(), Some("2.45.1"));
         assert_eq!(info.latest, None);
         assert_eq!(info.status, "unknown");
+    }
+
+    #[test]
+    fn action_from_str_maps_known_and_rejects_unknown() {
+        assert_eq!(action_from_str("install").unwrap(), Action::Install);
+        assert_eq!(action_from_str("update").unwrap(), Action::Update);
+        assert_eq!(action_from_str("uninstall").unwrap(), Action::Uninstall);
+        assert!(matches!(action_from_str("frobnicate"), Err(DevkegError::Unsupported { .. })));
+    }
+
+    #[test]
+    fn bulk_action_two_names_install_two_results() {
+        // Reuses OkAdapter (defined above for import_env_core tests).
+        let defs = vec![py_def(), git_def()];
+        let names = vec!["python".to_string(), "git".to_string()];
+        let runner = MockRunner { responses: HashMap::new(), missing: vec![] };
+        let mise = OkAdapter("mise");
+        let distro = OkAdapter("distro");
+        let results = bulk_action_core(&runner, &mise, &distro, &defs, &names, "install").expect("ok");
+        assert_eq!(results.len(), 2);
+        assert!(results.iter().all(|r| matches!(r, OperationResult::Ok { .. })));
+    }
+
+    #[test]
+    fn bulk_action_bad_action_errs() {
+        let defs = vec![py_def()];
+        let names = vec!["python".to_string()];
+        let runner = MockRunner { responses: HashMap::new(), missing: vec![] };
+        let mise = OkAdapter("mise");
+        let distro = OkAdapter("distro");
+        let r = bulk_action_core(&runner, &mise, &distro, &defs, &names, "explode");
+        assert!(matches!(r, Err(DevkegError::Unsupported { .. })));
+    }
+
+    #[test]
+    fn bulk_action_unknown_tool_is_failed_not_aborted() {
+        let defs = vec![py_def()];
+        let names = vec!["nope".to_string(), "python".to_string()];
+        let runner = MockRunner { responses: HashMap::new(), missing: vec![] };
+        let mise = OkAdapter("mise");
+        let distro = OkAdapter("distro");
+        let results = bulk_action_core(&runner, &mise, &distro, &defs, &names, "install").expect("ok");
+        assert_eq!(results.len(), 2);
+        assert!(matches!(results[0], OperationResult::Failed { .. }));
+        assert!(matches!(results[1], OperationResult::Ok { .. }));
     }
 }

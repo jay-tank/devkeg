@@ -7,7 +7,7 @@
   import PackageDrawer from "$lib/components/PackageDrawer.svelte";
   import EmptyState from "$lib/components/EmptyState.svelte";
   import { UPDATE_META, MANAGER_META, fmtNum, relTime, type Manager, type UpdateType, type RiskLevel } from "$lib/demo-data";
-  import { inTauri, loadRows, checkUpdate, applyUpdate, realCmds, type PkgView, type UpdateStatus } from "$lib/api";
+  import { inTauri, loadRows, checkUpdate, applyUpdate, realCmds, bulkAction, type PkgView, type UpdateStatus, type BulkAction, type OperationResult } from "$lib/api";
 
   const demo = !inTauri();
 
@@ -126,6 +126,40 @@
   function copyText(text: string, msg: string) {
     navigator.clipboard?.writeText(text).catch(() => {});
     showToast(msg);
+  }
+
+  // ---- Bulk actions ----
+  let bulkBusy = $state(false);
+  let bulkLog = $state<{ action: string; tool: string; status: string; log: string }[]>([]);
+
+  function selectedNames(): string[] {
+    return filtered.filter((p) => checked.has(p.id)).map((p) => p.name);
+  }
+
+  async function runBulk(action: BulkAction) {
+    const names = selectedNames();
+    if (names.length === 0) return;
+    const label = demo
+      ? `This is a PREVIEW — no software will be ${action}ed. Continue?`
+      : `This will ${action.toUpperCase()} ${names.length} tool(s):\n\n${names.join(", ")}\n\nContinue?`;
+    if (!confirm(label)) return;
+    bulkBusy = true;
+    try {
+      const res: OperationResult[] = await bulkAction(names, action);
+      bulkLog = [...bulkLog, ...res.map((r) => ({ action, tool: r.tool, status: r.status, log: r.log }))];
+      const ok = res.filter((r) => r.status === "ok").length;
+      showToast(`${action}: ${ok}/${res.length} ok${demo ? " (demo)" : ""}`);
+      checked = new Set();
+    } catch (e) {
+      bulkLog = [...bulkLog, { action, tool: "(batch)", status: "failed", log: String(e) }];
+      showToast(`${action} failed`);
+    }
+    bulkBusy = false;
+  }
+
+  function copyBulkCommands() {
+    const cmds = filtered.filter((p) => checked.has(p.id)).map((p) => installCmd(p)).join("\n");
+    copyText(cmds, `Copied ${checked.size} install command(s)`);
   }
 
   function installCmd(p: PkgView): string {
@@ -323,12 +357,32 @@
   <div class="bulk">
     <span class="bulk-count">{checked.size} selected</span>
     <div class="bulk-actions">
-      <button class="btn btn-ghost bulk-btn"><Icon name="arrowUp" size={15} /> Update</button>
-      {#if demo}<button class="btn btn-ghost bulk-btn"><Icon name="refresh" size={15} /> Rollback</button>{/if}
-      <button class="btn btn-ghost bulk-btn"><Icon name="clipboard" size={15} /> Copy commands</button>
-      <button class="btn btn-ghost bulk-btn danger"><Icon name="x" size={15} /> Uninstall</button>
+      <button class="btn btn-ghost bulk-btn" onclick={() => runBulk("install")} disabled={bulkBusy}><Icon name="download" size={15} /> Install</button>
+      <button class="btn btn-ghost bulk-btn" onclick={() => runBulk("update")} disabled={bulkBusy}><Icon name="arrowUp" size={15} /> Update</button>
+      {#if demo}<button class="btn btn-ghost bulk-btn" onclick={() => showToast(`Rolled back ${checked.size} package(s) (demo)`)}><Icon name="refresh" size={15} /> Rollback</button>{/if}
+      <button class="btn btn-ghost bulk-btn" onclick={copyBulkCommands}><Icon name="clipboard" size={15} /> Copy commands</button>
+      <button class="btn btn-ghost bulk-btn danger" onclick={() => runBulk("uninstall")} disabled={bulkBusy}><Icon name="x" size={15} /> Uninstall</button>
     </div>
     <button class="btn btn-icon btn-ghost" onclick={() => (checked = new Set())} aria-label="Clear selection"><Icon name="x" size={16} /></button>
+  </div>
+{/if}
+
+{#if bulkLog.length > 0}
+  <div class="card bulklog">
+    <div class="bl-head">
+      <div class="bl-title"><Icon name="activity" size={15} /> <h3>Bulk activity log</h3></div>
+      <button class="btn btn-icon btn-ghost" onclick={() => (bulkLog = [])} aria-label="Clear log"><Icon name="x" size={15} /></button>
+    </div>
+    <div class="bl-body">
+      {#each bulkLog as e}
+        <div class="bl-row">
+          <span class="badge {e.status === 'ok' ? 'badge-ok' : 'badge-danger'}">{e.status === "ok" ? "ok" : "failed"}</span>
+          <span class="bl-act">{e.action}</span>
+          <span class="bl-tool">{e.tool}</span>
+          <span class="bl-msg">{e.log}</span>
+        </div>
+      {/each}
+    </div>
   </div>
 {/if}
 
@@ -423,4 +477,14 @@
   .bulk-actions { display: flex; gap: 2px; }
   .bulk-btn { border-radius: var(--r-full); }
   .bulk-btn.danger { color: var(--danger); }
+
+  .bulklog { margin-top: var(--sp-5); padding: var(--sp-4); animation: fadeUp 0.3s var(--ease) both; }
+  .bl-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: var(--sp-3); }
+  .bl-title { display: flex; align-items: center; gap: var(--sp-2); color: var(--text-secondary); }
+  .bl-title h3 { font-size: var(--fs-md); text-transform: uppercase; letter-spacing: 0.05em; color: var(--text-muted); }
+  .bl-body { display: flex; flex-direction: column; gap: 4px; max-height: 300px; overflow-y: auto; }
+  .bl-row { display: flex; align-items: center; gap: var(--sp-2); font-size: var(--fs-sm); padding: 4px 0; border-bottom: 1px solid var(--border); }
+  .bl-act { font-weight: 600; color: var(--accent); min-width: 70px; text-transform: capitalize; }
+  .bl-tool { font-weight: 650; color: var(--text); min-width: 90px; }
+  .bl-msg { color: var(--text-muted); font-size: var(--fs-xs); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 </style>

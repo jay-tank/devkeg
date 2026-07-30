@@ -21,6 +21,11 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Versioning: [SemVer](ht
 
 ## [Unreleased]
 ### Added
+- **Environment Profiles** — one-click role toolchains (Frontend, Backend, DevOps, AI/ML, Data) via a
+  bundled `profiles.toml`; `list_profiles` + `install_profile` reuse the verified install path. New
+  Profiles page in the UI + sidebar entry.
+- **Bulk Actions** — install/update/uninstall multiple selected tools at once (`bulk_action`), wiring
+  the packages table's multi-select bar to the real backend. 74 backend tests (+9), svelte-check 0/0.
 - **Export / Import Environment** — capture your installed toolchain as a portable TOML manifest
   (`export_env`) and replay it on another machine (`import_env`, reusing the verified install path).
   UI: Export (view/copy/download `devkeg-env.toml`) + Import (paste manifest → run installs) modals.
